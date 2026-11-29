@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "bun run lint && bun run format:check && bun run typecheck && bun run test",
+    "check": "bun run lint && bun run format:check && bun run typecheck && bun run test && bun run standard:check",
     "ci:build": "bun run check",
     "ci:deploy": "printf '%s' \"${CANARY_DEPLOY_JSON:?CANARY_DEPLOY_JSON must hold the contents of canary.deploy.json}\" > canary.deploy.json && alchemy deploy --stage prod --yes",
     "deploy": "alchemy deploy --stage prod",
@@ -15,6 +15,7 @@
     "lint:fix": "oxlint --type-aware --type-check --fix",
     "plan": "alchemy plan --stage prod",
     "prepare": "effect-tsgo patch --no-typescript --tsrs --oxlint",
+    "standard:check": "ts-standard",
     "test": "bun test",
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
@@ -31,6 +32,7 @@
     "@cloudflare/oxlint-config": "0.2.0",
     "@cloudflare/workers-types": "5.20261109.1",
     "@effect/tsgo": "0.74.1",
+    "@jfalava/ts-standard": "0.2.2",
     "@oxlint/plugins": "1.95.0",
     "@types/bun": "1.4.5",
     "@types/node": "26.6.6",
