@@ -1,17 +1,38 @@
 {
+  "$schema": "./node_modules/@effect/tsgo/schema.json",
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
+    "isolatedModules": true,
+    "allowSyntheticDefaultImports": true,
+    "forceConsistentCasingInFileNames": true,
     "lib": ["ES2022", "WebWorker"],
     "strict": true,
-    "noEmit": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "skipLibCheck": true,
-    "types": ["node", "bun"]
+    "noEmit": true,
+    "types": ["node", "bun"],
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        // The Worker's fetch handler and the tests are built on effect/http by design.
+        // Any other unstable API fails unstableApiUsage.
+        "allowedUnstableApis": ["effect/http"]
+      }
+    ]
   },
-  "include": ["alchemy.run.ts", "cloudflare.ts", "deploy.config.ts", "src/**/*.ts", "test/**/*.ts"]
+  "include": [
+    "alchemy.run.ts",
+    "catalog.ts",
+    "cloudflare.ts",
+    "deploy.config.ts",
+    "src/**/*.ts",
+    "test/**/*.ts"
+  ]
 }

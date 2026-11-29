@@ -3,13 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "bun run lint && bun run typecheck && bun test && bun run format --check",
-    "test": "bun test",
+    "check": "bun run lint && bun run format:check && bun run typecheck && bun run test",
+    "ci:build": "bun run check",
+    "ci:deploy": "printf '%s' \"${CANARY_DEPLOY_JSON:?CANARY_DEPLOY_JSON must hold the contents of canary.deploy.json}\" > canary.deploy.json && alchemy deploy --stage prod --yes",
+    "deploy": "alchemy deploy --stage prod",
+    "destroy": "alchemy destroy --stage prod",
+    "fix": "bun run lint:fix && bun run format",
     "format": "oxfmt",
-    "lint": "oxlint --type-aware",
-    "typecheck": "tsrs --noEmit",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint --type-aware --type-check",
+    "lint:fix": "oxlint --type-aware --type-check --fix",
     "plan": "alchemy plan --stage prod",
-    "deploy": "alchemy deploy --stage prod"
+    "prepare": "effect-tsgo patch --no-typescript --tsrs --oxlint",
+    "test": "bun test",
+    "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.85",
@@ -18,16 +25,17 @@
     "@effect/platform-node": "4.1.2",
     "@effect/platform-node-shared": "4.1.2",
     "alchemy": "2.0.0-beta.85",
-    "effect": "4.1.2",
-    "tsrs": "0.23.0-ts7.1.0-beta"
+    "effect": "4.1.2"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261109.1",
-    "@types/bun": "1.4.4",
+    "@effect/tsgo": "0.74.1",
+    "@oxlint/plugins": "1.95.0",
+    "@types/bun": "1.4.5",
     "@types/node": "26.6.6",
-    "oxfmt": "0.77.0",
-    "oxlint": "1.92.0",
-    "oxlint-tsgolint": "7.0.2006",
-    "typescript": "7.0.2"
-  }
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "tsrs": "7.1.0-beta.tsrs5"
+  },
+  "packageManager": "bun@1.4.5"
 }

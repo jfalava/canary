@@ -200,8 +200,7 @@ test("existing state retires catalog/store ownership without modifying live data
           const planned = yield* Plan.make({ ...compiled.stack, output: {} });
           yield* Alchemy.apply(planned);
         }).pipe(
-          Effect.provide(providers),
-          Effect.provide(offline),
+          Effect.provide(providers.pipe(Layer.provideMerge(offline))),
           Effect.provideService(Cloudflare.Providers, {
             kind: "ProviderCollection",
             providers: fakeProviders,
