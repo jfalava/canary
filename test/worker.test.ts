@@ -8,8 +8,9 @@ import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { decodeAlertRequest, decodeCredentialRecord } from "../src/services.ts";
+import type AlertWorker from "../src/worker.ts";
 
-let Worker: typeof import("../src/worker.ts").default;
+let Worker: typeof AlertWorker;
 const firstToken = "first-source-test-credential-0123456789";
 const secondToken = "second-source-test-credential-9876543210";
 // Independently computed with sha256sum, not the worker's hashing implementation.
@@ -39,20 +40,24 @@ const records = {
   },
 };
 const lookups: { key: string; type: string }[] = [];
-const catalog = (entries: Record<string, unknown>) => ({
+// Holds each record as KV does, as the JSON text an operator wrote.
+const catalog = (entries: Record<string, string>) => ({
   get: async (key: string, type: string) => {
     lookups.push({ key, type });
     // Only exact digest keys exist: raw tokens, uppercase hashes, and scans miss.
-    return Object.hasOwn(entries, key) ? JSON.stringify(entries[key]) : null;
+    return Object.hasOwn(entries, key) ? entries[key] : null;
   },
 });
 const env = {
   Email: { send: (message: SendEmailMessage) => provider(message) },
-  ServiceCatalog: catalog(records),
+  ServiceCatalog: catalog({
+    [firstKey]: JSON.stringify(records[firstKey]),
+    [secondKey]: JSON.stringify(records[secondKey]),
+  }),
 };
 const withRecord = (record: unknown) => ({
   ...env,
-  ServiceCatalog: catalog({ [firstKey]: record }),
+  ServiceCatalog: catalog({ [firstKey]: JSON.stringify(record) }),
 });
 const originalFetch = globalThis.fetch;
 const originalRuntime = globalThis.__ALCHEMY_RUNTIME__;
@@ -90,6 +95,7 @@ const instantiate = async () => {
         }),
       ),
       // Resource proxies synthesize a callable `then`; do not return one through a Promise.
+      // SAFETY: inline Worker instances carry the RuntimeContext that Alchemy's declaration hides.
       Effect.map((resource) => ({ RuntimeContext: (resource as RuntimeFixture).RuntimeContext })),
       Effect.scoped,
     ),
@@ -126,7 +132,7 @@ async function request(
     path?: string;
     method?: string;
     headers?: Record<string, string>;
-    env?: Record<string, unknown>;
+    env?: Cloudflare.WorkerEnvironment["Service"];
   } = {},
 ) {
   messages.length = 0;
@@ -136,21 +142,24 @@ async function request(
     return { messageId: "provider-id-123" };
   };
   const method = options.method ?? "POST";
-  const req = new Request(`https://example.test${options.path ?? "/v1/alerts"}`, {
+  const init = {
     method,
     headers: {
       Authorization: `Bearer ${firstToken}`,
       "Content-Type": "application/json",
       ...options.headers,
     },
-    ...(method === "GET" || method === "HEAD" ? {} : { body }),
-  });
+  };
+  const req = new Request(
+    `https://example.test${options.path ?? "/v1/alerts"}`,
+    method === "GET" || method === "HEAD" ? init : { ...init, body },
+  );
   return dispatch(req, options.env);
 }
 
 async function dispatch(
   req: Request,
-  environment: Record<string, unknown> = env,
+  environment: Cloudflare.WorkerEnvironment["Service"] = env,
   rawPath?: string,
 ) {
   const incoming = HttpServerRequest.fromWeb(req);
@@ -370,7 +379,7 @@ test("Bearer syntax accepts 32..512 printable ASCII characters and rejects malfo
       (
         await request(JSON.stringify(valid), {
           headers: { Authorization: `Bearer ${token}` },
-          env: { ...env, ServiceCatalog: catalog({ [key]: records[firstKey] }) },
+          env: { ...env, ServiceCatalog: catalog({ [key]: JSON.stringify(records[firstKey]) }) },
         })
       ).status,
     ).toBe(202);
@@ -742,7 +751,7 @@ test("malformed or oversized registry records fail closed with sanitized configu
 });
 
 test("the same runtime observes new entries, console policy edits, disable/delete and digest rotation", async () => {
-  const observed: Record<string, unknown> = {};
+  const observed: Record<string, string> = {};
   const environment = { ...env, ServiceCatalog: catalog(observed) };
   const send = (token = firstToken) =>
     request(JSON.stringify(valid), {
@@ -757,28 +766,28 @@ test("the same runtime observes new entries, console policy edits, disable/delet
     expect(messages).toHaveLength(0);
   };
   await unauthorized();
-  observed[firstKey] = records[firstKey];
+  observed[firstKey] = JSON.stringify(records[firstKey]);
   expect((await send()).status).toBe(202);
   expect(messages[0]?.to).toEqual(["fixed@example.net", "oncall@example.org"]);
-  observed[firstKey] = {
+  observed[firstKey] = JSON.stringify({
     ...records[firstKey],
     sender: "updated@example.org",
     recipient: ["new@example.net"],
     name: "New label",
-  };
+  });
   expect((await send()).status).toBe(202);
   expect(messages[0]?.from).toBe("updated@example.org");
   expect(messages[0]?.to).toEqual(["new@example.net"]);
   expect(messages[0]?.text).toContain("Service: New label\nTimestamp: ");
-  observed[firstKey] = { ...records[firstKey], enabled: false };
+  observed[firstKey] = JSON.stringify({ ...records[firstKey], enabled: false });
   await unauthorized();
   delete observed[firstKey];
   await unauthorized();
-  observed[firstKey] = records[firstKey];
+  observed[firstKey] = JSON.stringify(records[firstKey]);
   expect((await send()).status).toBe(202);
   await unauthorized(secondToken);
   // Publish the new digest first, then revoke the old one. No runtime reinitialization.
-  observed[secondKey] = records[firstKey];
+  observed[secondKey] = JSON.stringify(records[firstKey]);
   expect((await send(secondToken)).status).toBe(202);
   expect(lookups).toEqual([{ key: secondKey, type: "text" }]);
   expect(messages[0]?.from).toBe("alerts@example.com");

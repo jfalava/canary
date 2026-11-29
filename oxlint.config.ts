@@ -47,17 +47,10 @@ const policyRules: DummyRuleMap = {
 // @cloudflare/oxlint-config rules that fail today, with their finding counts. Off until each is
 // fixed or kept off with a reason, as the preset's migrate-oxlint-config skill describes.
 const pendingRules: DummyRuleMap = {
-  // New to this repo with the anti-slop plugins.
-  "anti-slop-effect/no-manual-tag-comparison": "off", // 5
-  "anti-slop-effect/no-service-constructor-imports": "off", // 1
-  "anti-slop/require-safety-comment-for-type-assertion": "off", // 4
-  // New to this repo with the preset.
+  // New to this repo with the preset. The fake provider collection in test/cloudflare.test.ts
+  // needs `as unknown as`: Alchemy's erased ProviderService types `stables` as never[]. Removing
+  // it means rebuilding that fixture through Provider.succeed with full Worker attributes.
   "quality/no-chained-type-assertions": "off", // 1
-  "quality/no-conditional-empty-object-spread": "off", // 4
-  "quality/no-known-value-widening": "off", // 1
-  "quality/no-unsafe-dictionary-type": "off", // 9
-  "typescript/consistent-type-imports": "off", // 1, `typeof import()` beside a dynamic import in a test
-  "typescript/no-unsafe-return": "off", // 1
 };
 
 // Type-aware linting over @cloudflare/oxlint-config, the @effect/tsgo recommended preset and the

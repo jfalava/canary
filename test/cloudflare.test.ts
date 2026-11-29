@@ -7,14 +7,16 @@ import { evaluate } from "alchemy/Output";
 import * as Plan from "alchemy/Plan";
 import type * as Provider from "alchemy/Provider";
 import { retain } from "alchemy/RemovalPolicy";
+import type { ResourceBinding } from "alchemy/Resource";
 import { InMemoryService, State } from "alchemy/State";
-import type { ResourceState } from "alchemy/State";
+import type { Attr, ResourceState } from "alchemy/State";
 import { Credentials, fromApiToken } from "@distilled.cloud/cloudflare/Credentials";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import { catalogRecordProvider } from "../catalog.ts";
 import { defineCloudflareServices } from "../cloudflare.ts";
@@ -47,7 +49,7 @@ const compile = async (stage = "prod", config = deployConfig) => {
       Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
     ),
   );
-  const entries = stack.bindings.AlertEmailWorker!;
+  const entries: ResourceBinding<Cloudflare.Worker["Binding"]>[] = stack.bindings.AlertEmailWorker!;
   const bindings = await Effect.runPromise(
     evaluate(
       entries.flatMap((entry) => entry.data.bindings ?? []),
@@ -92,10 +94,7 @@ test("deployment JSON is strict and preserves unmanaged versus detached domain s
   for (const domain of [undefined, null, { name: "errors.example.net", zoneName: "example.net" }]) {
     const config = decodeDeployConfig({
       ...deployConfig,
-      worker: {
-        name: "other-worker",
-        ...(domain === undefined ? {} : { domain }),
-      },
+      worker: domain === undefined ? { name: "other-worker" } : { name: "other-worker", domain },
     });
     const { stack } = await compile("preview", config);
     const props = stack.resources.AlertEmailWorker!.Props;
@@ -150,10 +149,7 @@ test("existing state retires catalog/store ownership without modifying live data
     const state = Layer.succeed(State, Effect.succeed(service));
     const address = { stack: "AlertEmail", stage: "prod" };
     const events: string[] = [];
-    const fakeProviders: Record<
-      string,
-      Provider.ProviderService<Alchemy.ResourceLike<string, object, Record<string, unknown>>>
-    > = {
+    const fakeProviders = {
       "Cloudflare.KV.Namespace": {
         stables: ["namespaceId", "accountId"],
         list: () => Effect.succeed([]),
@@ -182,7 +178,11 @@ test("existing state retires catalog/store ownership without modifying live data
           }),
         delete: () => Effect.die("Must update, not replace the Worker"),
       },
-    };
+    } satisfies Record<
+      string,
+      Provider.ProviderService<Alchemy.ResourceLike<string, object, Attr>>
+    >;
+    const fakeProviderTypes = new Map(Object.entries(fakeProviders));
     // Real retirement implementations, fake infrastructure and forbidden HTTP.
     const providers = Layer.mergeAll(
       catalogRecordProvider,
@@ -204,11 +204,17 @@ test("existing state retires catalog/store ownership without modifying live data
           yield* Alchemy.apply(planned);
         }).pipe(
           Effect.provide(providers.pipe(Layer.provideMerge(offline))),
-          Effect.provideService(Cloudflare.Providers, {
-            kind: "ProviderCollection",
-            providers: fakeProviders,
-            get: (type: string) => fakeProviders[type],
-          } as unknown as Cloudflare.Providers["Service"]),
+          Effect.provideService(
+            Cloudflare.Providers,
+            // SAFETY: each fake implements the resource type it is keyed by and returns the
+            // attributes this test reads. The engine's erased ProviderService types `stables` as
+            // never[], so no fake that lists them converts without going through unknown.
+            {
+              kind: "ProviderCollection",
+              providers: fakeProviders,
+              get: (type: string) => fakeProviderTypes.get(type),
+            } as unknown as Cloudflare.Providers["Service"],
+          ),
           Effect.provideService(Alchemy.Stack, compiled.stack),
           Effect.provideService(Alchemy.Stage, "prod"),
         ),
@@ -245,11 +251,7 @@ test("existing state retires catalog/store ownership without modifying live data
         },
       }),
     );
-    const row = (
-      logicalId: string,
-      resourceType: string,
-      attr: Record<string, unknown>,
-    ): ResourceState => ({
+    const row = (logicalId: string, resourceType: string, attr: Attr): ResourceState => ({
       status: "created",
       logicalId,
       fqn: logicalId,
@@ -262,18 +264,16 @@ test("existing state retires catalog/store ownership without modifying live data
       props: {},
       attr,
     });
+    const legacy = row("Service-old", "AlertEmail.CatalogRecord", {
+      namespaceId,
+      keyName: "services/old",
+      accountId: "test-account",
+    });
     await Effect.runPromise(
       service.set({
         ...address,
         fqn: "Service-old",
-        value: {
-          ...row("Service-old", "AlertEmail.CatalogRecord", {
-            namespaceId,
-            keyName: "services/old",
-            accountId: "test-account",
-          }),
-          ...(retained ? { removalPolicy: "retain" as const } : {}),
-        },
+        value: retained ? { ...legacy, removalPolicy: "retain" as const } : legacy,
       }),
     );
     await Effect.runPromise(
@@ -329,7 +329,7 @@ test("installed namespace provider adopts, creates, renames by ID, and retains o
         }
         if (request.method === "PUT") {
           expect(new URL(request.url).pathname).toEndWith(`/namespaces/${namespaceId}`);
-          if (request.body._tag !== "Uint8Array") {
+          if (!Predicate.isTagged(request.body, "Uint8Array")) {
             throw new Error("Expected namespace JSON body");
           }
           const update = JSON.parse(new TextDecoder().decode(request.body.body));
@@ -340,15 +340,18 @@ test("installed namespace provider adopts, creates, renames by ID, and retains o
           { ...namespace, id: "f".repeat(32), title: "unrelated-catalog" },
           ...(existing ? [namespace] : []),
         ];
+        const envelope = {
+          success: true,
+          errors: [],
+          messages: [],
+          result: listing ? available : namespace,
+        };
         return HttpClientResponse.fromWeb(
           request,
-          Response.json({
-            success: true,
-            errors: [],
-            messages: [],
-            result: listing ? available : namespace,
-            ...(listing
+          Response.json(
+            listing
               ? {
+                  ...envelope,
                   result_info: {
                     page: 1,
                     per_page: 100,
@@ -356,8 +359,8 @@ test("installed namespace provider adopts, creates, renames by ID, and retains o
                     total_count: available.length,
                   },
                 }
-              : {}),
-          }),
+              : envelope,
+          ),
         );
       }),
     );
