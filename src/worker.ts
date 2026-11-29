@@ -22,9 +22,12 @@ const readCredential = (env: Record<string, unknown>, token: string) =>
       ).join("");
       const catalog = env.ServiceCatalog as Pick<KVNamespace, "get">;
       const raw = await catalog.get(`credentials/${digest}`, "text");
-      if (raw === null) return undefined;
-      if (typeof raw !== "string" || new TextEncoder().encode(raw).length > 32_768)
+      if (raw === null) {
+        return undefined;
+      }
+      if (typeof raw !== "string" || new TextEncoder().encode(raw).length > 32_768) {
         throw new Error("Invalid credential record");
+      }
       const record = decodeCredentialRecord(JSON.parse(raw));
       return record.enabled ? record : undefined;
     },
@@ -36,7 +39,9 @@ const readBody = (request: HttpServerRequest.HttpServerRequest) =>
     const bytes = new Uint8Array(MAX_BODY_BYTES);
     let size = 0;
     yield* Stream.runForEach(request.stream, (chunk) => {
-      if (size + chunk.byteLength > MAX_BODY_BYTES) return Effect.fail("too_large" as const);
+      if (size + chunk.byteLength > MAX_BODY_BYTES) {
+        return Effect.fail("too_large" as const);
+      }
       bytes.set(chunk, size);
       size += chunk.byteLength;
       return Effect.void;
@@ -87,14 +92,17 @@ export const makeWorker = (worker?: DeployConfig["worker"]) =>
           const request = yield* HttpServerRequest.HttpServerRequest;
           // Match the runtime path without additional decoding or normalization.
           const path = request.url.replace(/^https?:\/\/[^/]+/, "");
-          if (path !== "/health" && path !== "/example" && path !== "/v1/alerts")
+          if (path !== "/health" && path !== "/example" && path !== "/v1/alerts") {
             return yield* jsonResponse({ error: "Not found" }, 404);
+          }
           const method = path === "/v1/alerts" ? "POST" : "GET";
           if (request.method !== method) {
             return yield* jsonResponse({ error: "Method not allowed" }, 405, { Allow: method });
           }
-          if (path === "/health") return yield* jsonResponse({ status: "ok" }, 200);
-          if (path === "/example")
+          if (path === "/health") {
+            return yield* jsonResponse({ status: "ok" }, 200);
+          }
+          if (path === "/example") {
             return yield* jsonResponse(
               {
                 kvPolicy: {
@@ -113,12 +121,15 @@ export const makeWorker = (worker?: DeployConfig["worker"]) =>
               },
               200,
             );
+          }
 
           const unauthorized = () =>
             jsonResponse({ error: "Unauthorized" }, 401, { "WWW-Authenticate": "Bearer" });
           const authorization = request.headers.authorization ?? "";
           const presented = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-          if (!Schema.is(Token)(presented)) return yield* unauthorized();
+          if (!Schema.is(Token)(presented)) {
+            return yield* unauthorized();
+          }
           const env = yield* Cloudflare.WorkerEnvironment;
           const configuration = yield* readCredential(env, presented).pipe(Effect.result);
           if (configuration._tag === "Failure") {
@@ -126,7 +137,9 @@ export const makeWorker = (worker?: DeployConfig["worker"]) =>
             return yield* jsonResponse({ error: "Alert configuration unavailable" }, 503);
           }
           const record = configuration.success;
-          if (!record) return yield* unauthorized();
+          if (!record) {
+            return yield* unauthorized();
+          }
 
           const mediaType = request.headers["content-type"] ?? "";
           const encoding = request.headers["content-encoding"];
@@ -158,7 +171,9 @@ export const makeWorker = (worker?: DeployConfig["worker"]) =>
             try: () => decodeAlertRequest(JSON.parse(body.success)),
             catch: () => "Invalid alert" as const,
           }).pipe(Effect.result);
-          if (parsed._tag === "Failure") return yield* jsonResponse({ error: parsed.failure }, 400);
+          if (parsed._tag === "Failure") {
+            return yield* jsonResponse({ error: parsed.failure }, 400);
+          }
           const alert = parsed.success;
           const title = alert.title.trim();
           const timestamp = alert.timestamp ?? new Date().toISOString();

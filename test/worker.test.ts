@@ -113,8 +113,11 @@ beforeAll(async () => {
 afterAll(() => {
   globalThis.fetch = originalFetch;
   globalThis.__ALCHEMY_RUNTIME__ = originalRuntime;
-  if (originalPhase === undefined) delete process.env.ALCHEMY_PHASE;
-  else process.env.ALCHEMY_PHASE = originalPhase;
+  if (originalPhase === undefined) {
+    delete process.env.ALCHEMY_PHASE;
+  } else {
+    process.env.ALCHEMY_PHASE = originalPhase;
+  }
 });
 
 async function request(
@@ -296,10 +299,13 @@ test("Bearer credentials select independent digest policies; body cannot choose 
     expect(messages[0]!.subject).toBe("[ERROR] Service failed");
     expect(messages[0]!.from).toBe(sender);
     expect(messages[0]!.to).toEqual([...recipient]);
-    if (name) expect(messages[0]!.text).toContain(`Service: ${name}\nTimestamp: `);
-    else expect(messages[0]!.text).not.toContain("Service:");
+    if (name) {
+      expect(messages[0]!.text).toContain(`Service: ${name}\nTimestamp: `);
+    } else {
+      expect(messages[0]!.text).not.toContain("Service:");
+    }
     const other = token === firstToken ? records[secondKey] : records[firstKey];
-    for (const fields of [{ sender: other!.sender }, { recipient: other!.recipient }]) {
+    for (const fields of [{ sender: other.sender }, { recipient: other.recipient }]) {
       expect(
         (
           await request(JSON.stringify({ ...valid, ...fields }), {
@@ -341,7 +347,7 @@ test("Bearer syntax accepts 32..512 printable ASCII characters and rejects malfo
     `Bearer ${"x".repeat(513)}`,
     `Bearer ${firstToken} embedded`,
     `Bearer ${firstToken}\ttab`,
-    `Bearer ${firstToken}\x7f`,
+    `Bearer ${firstToken}\u007f`,
     `Bearer ${firstToken}é`,
   ]) {
     const response = await request("invalid", {
@@ -438,7 +444,7 @@ test("reject malformed JSON, wrong types, blank/control content, and field overf
       { message: "\n\t " },
       { message: "a\0b" },
       { message: "x".repeat(12_001) },
-      { message: "😀".repeat(6_001) },
+      { message: "😀".repeat(6001) },
       { severity: "fatal" },
       { severity: null },
       { metadata: [] },
@@ -458,7 +464,7 @@ test("reject malformed JSON, wrong types, blank/control content, and field overf
   expect(
     (
       await request(
-        JSON.stringify({ ...valid, title: "😀".repeat(100), message: "😀".repeat(6_000) }),
+        JSON.stringify({ ...valid, title: "😀".repeat(100), message: "😀".repeat(6000) }),
       )
     ).status,
   ).toBe(202);
@@ -556,7 +562,7 @@ test("stream overflow cancels the reader rather than buffering the rest", async 
   const body = new ReadableStream({
     pull(controller) {
       chunks += 1;
-      controller.enqueue(new Uint8Array(8_192).fill(32));
+      controller.enqueue(new Uint8Array(8192).fill(32));
     },
     cancel() {
       cancelled = true;
@@ -578,7 +584,7 @@ test("metadata nesting and numeric overflow fail validation instead of failing e
   ).toBe(202);
   for (const metadata of [
     nested(21),
-    nested(3_000),
+    nested(3000),
     '{"number":1e400}',
     '{"array":' + "[".repeat(20) + "0" + "]".repeat(20) + "}",
   ]) {
@@ -605,7 +611,9 @@ test("never acknowledge before provider acceptance and hide upstream errors", as
     responded = true;
     return response;
   });
-  for (let attempt = 0; !accept && attempt < 100; attempt += 1) await Bun.sleep(1);
+  for (let attempt = 0; !accept && attempt < 100; attempt += 1) {
+    await Bun.sleep(1);
+  }
   expect(accept).toBeFunction();
   expect(responded).toBe(false);
   accept({ messageId: "delayed-id" });
