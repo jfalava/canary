@@ -209,6 +209,7 @@ test("existing state retires catalog/store ownership without modifying live data
             // SAFETY: each fake implements the resource type it is keyed by and returns the
             // attributes this test reads. The engine's erased ProviderService types `stables` as
             // never[], so no fake that lists them converts without going through unknown.
+            // oxlint-disable-next-line quality/no-chained-type-assertions -- Alchemy's erased ProviderService types `stables` as never[].
             {
               kind: "ProviderCollection",
               providers: fakeProviders,

@@ -44,15 +44,6 @@ const policyRules: DummyRuleMap = {
   "array-callback-return": "off",
 };
 
-// @cloudflare/oxlint-config rules that fail today, with their finding counts. Off until each is
-// fixed or kept off with a reason, as the preset's migrate-oxlint-config skill describes.
-const pendingRules: DummyRuleMap = {
-  // New to this repo with the preset. The fake provider collection in test/cloudflare.test.ts
-  // needs `as unknown as`: Alchemy's erased ProviderService types `stables` as never[]. Removing
-  // it means rebuilding that fixture through Provider.succeed with full Worker attributes.
-  "quality/no-chained-type-assertions": "off", // 1
-};
-
 // Type-aware linting over @cloudflare/oxlint-config, the @effect/tsgo recommended preset and the
 // anti-slop plugins. The `lint` scripts also pass `--type-aware --type-check`.
 export default defineConfig({
@@ -82,7 +73,6 @@ export default defineConfig({
     "typescript/no-floating-promises": "error",
     ...antiSlopRules,
     ...policyRules,
-    ...pendingRules,
   },
   options: {
     ...presetOptions,
