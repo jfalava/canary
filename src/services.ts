@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 
 // Operators must generate random 256-bit credentials. Syntax alone cannot
 // establish entropy; retain support for existing independently generated tokens.
-export const Token = Schema.String.check(Schema.isPattern(/^[\x21-\x7e]{32,512}$(?![\s\S])/));
+export const Token = Schema.String.check(Schema.isPattern(/^[\u0021-\u007e]{32,512}$(?![\s\S])/));
 
 // ASCII dot-atom mailboxes, not display names, address lists, or SMTPUTF8.
 const Mailbox = Schema.String.check(
@@ -33,7 +33,7 @@ export const CredentialRecord = Schema.Struct({
       Schema.isMinLength(1),
       Schema.isMaxLength(100),
       // oxlint-disable-next-line no-control-regex -- Operator labels must not inject log/header lines.
-      Schema.isPattern(/^[^\x00-\x1f\x7f-\x9f]+$(?![\s\S])/),
+      Schema.isPattern(/^[^\u0000-\u001f\u007f-\u009f]+$(?![\s\S])/),
     ),
   ),
 });
@@ -46,7 +46,9 @@ const validTimestamp = (value: string): boolean => {
     /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/.exec(
       value,
     );
-  if (!match) return false;
+  if (!match) {
+    return false;
+  }
   const [, year, month, day, hour, minute, second, zone] = match;
   const days = new Date(`${year}-${month}-01T00:00:00Z`);
   days.setUTCMonth(days.getUTCMonth() + 1);
@@ -66,8 +68,12 @@ const validTimestamp = (value: string): boolean => {
 
 // Bound pretty-print expansion and recursion independently of wire byte limits.
 const validMetadata = (value: unknown, depth = 1): boolean => {
-  if (typeof value === "number") return Number.isFinite(value);
-  if (value === null || typeof value !== "object") return true;
+  if (typeof value === "number") {
+    return Number.isFinite(value);
+  }
+  if (value === null || typeof value !== "object") {
+    return true;
+  }
   return depth <= 20 && Object.values(value).every((child) => validMetadata(child, depth + 1));
 };
 
@@ -75,7 +81,7 @@ export const AlertRequest = Schema.Struct({
   title: Schema.String.check(
     Schema.makeFilter((value) => value.trim().length > 0 && value.trim().length <= 200),
     // oxlint-disable-next-line no-control-regex -- Reject email subject control/header injection.
-    Schema.isPattern(/^[^\x00-\x1f\x7f-\x9f]*$(?![\s\S])/),
+    Schema.isPattern(/^[^\u0000-\u001f\u007f-\u009f]*$(?![\s\S])/),
   ),
   message: Schema.String.check(
     Schema.isMaxLength(12_000),

@@ -5,9 +5,10 @@ import { ProviderLive as namespaceProvider } from "@alchemy.run/cloudflare/KV";
 import { adopt } from "alchemy/AdoptPolicy";
 import { evaluate } from "alchemy/Output";
 import * as Plan from "alchemy/Plan";
-import * as Provider from "alchemy/Provider";
+import type * as Provider from "alchemy/Provider";
 import { retain } from "alchemy/RemovalPolicy";
-import { InMemoryService, State, type ResourceState } from "alchemy/State";
+import { InMemoryService, State } from "alchemy/State";
+import type { ResourceState } from "alchemy/State";
 import { Credentials, fromApiToken } from "@distilled.cloud/cloudflare/Credentials";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
@@ -105,7 +106,9 @@ test("deployment JSON is strict and preserves unmanaged versus detached domain s
       observability: { enabled: true, headSamplingRate: 1 },
     });
     expect(Object.hasOwn(props, "domain")).toBe(domain !== undefined);
-    if (domain !== undefined) expect(props.domain).toEqual(domain);
+    if (domain !== undefined) {
+      expect(props.domain).toEqual(domain);
+    }
     expect(stack.resources.ServiceCatalog!.Props).toEqual({
       title: "other-worker-preview-services",
     });
@@ -213,7 +216,9 @@ test("existing state retires catalog/store ownership without modifying live data
     await run(await compile());
     expect(events.sort()).toEqual(["namespace", "worker"]);
     const worker = await Effect.runPromise(service.get({ ...address, fqn: "AlertEmailWorker" }));
-    if (!worker || !("bindings" in worker)) throw new Error("Expected Worker state");
+    if (!worker || !("bindings" in worker)) {
+      throw new Error("Expected Worker state");
+    }
     // Model the old manifest and static secret binding on the same Worker.
     await Effect.runPromise(
       service.set({
@@ -311,17 +316,22 @@ test("installed namespace provider adopts, creates, renames by ID, and retains o
     };
     const transport = HttpClient.make((request) =>
       Effect.sync(() => {
-        if (request.method !== "GET") writes.push(request.method);
+        if (request.method !== "GET") {
+          writes.push(request.method);
+        }
         expect(new URL(request.url).pathname).toStartWith(
           "/client/v4/accounts/test-account/storage/kv/namespaces",
         );
         const listing =
           request.method === "GET" && new URL(request.url).pathname.endsWith("/namespaces");
-        if (request.method === "GET" && !listing)
+        if (request.method === "GET" && !listing) {
           expect(new URL(request.url).pathname).toEndWith(`/namespaces/${namespaceId}`);
+        }
         if (request.method === "PUT") {
           expect(new URL(request.url).pathname).toEndWith(`/namespaces/${namespaceId}`);
-          if (request.body._tag !== "Uint8Array") throw new Error("Expected namespace JSON body");
+          if (request.body._tag !== "Uint8Array") {
+            throw new Error("Expected namespace JSON body");
+          }
           const update = JSON.parse(new TextDecoder().decode(request.body.body));
           expect(update).toEqual({ title: "renamed-example-registry" });
           namespace.title = update.title;
