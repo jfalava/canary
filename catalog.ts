@@ -4,11 +4,8 @@ import * as Effect from "effect/Effect";
 
 // Retirement only: Alchemy resolves orphan providers before checking retention.
 // Keep this type registered until all stages have forgotten old managed rows.
-type CatalogRecord = Resource<
-  "AlertEmail.CatalogRecord",
-  Record<string, unknown>,
-  Record<string, unknown>
->;
+// Props and attributes are opaque: the provider below never reads either.
+type CatalogRecord = Resource<"AlertEmail.CatalogRecord", object, object>;
 export const CatalogRecord = Resource<CatalogRecord>("AlertEmail.CatalogRecord", {
   defaultRemovalPolicy: "retain",
 });

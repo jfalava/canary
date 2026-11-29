@@ -1,6 +1,7 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -13,13 +14,15 @@ const responseHeaders = { "Cache-Control": "no-store", "X-Content-Type-Options":
 const jsonResponse = (body: unknown, status: number, headers = {}) =>
   HttpServerResponse.json(body, { status, headers: { ...responseHeaders, ...headers } });
 
-const readCredential = (env: Record<string, unknown>, token: string) =>
+const readCredential = (env: Cloudflare.WorkerEnvironment["Service"], token: string) =>
   Effect.tryPromise({
     try: async () => {
       const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
       const digest = Array.from(new Uint8Array(hash), (byte) =>
         byte.toString(16).padStart(2, "0"),
       ).join("");
+      // SAFETY: cloudflare.ts binds ServiceCatalog as this Worker's KV namespace, and a missing or
+      // wrong binding throws from `get` inside this try, which reports configuration_unavailable.
       const catalog = env.ServiceCatalog as Pick<KVNamespace, "get">;
       const raw = await catalog.get(`credentials/${digest}`, "text");
       if (raw === null) {
@@ -132,7 +135,7 @@ export const makeWorker = (worker?: DeployConfig["worker"]) =>
           }
           const env = yield* Cloudflare.WorkerEnvironment;
           const configuration = yield* readCredential(env, presented).pipe(Effect.result);
-          if (configuration._tag === "Failure") {
+          if (Result.isFailure(configuration)) {
             yield* Effect.logError("Alert configuration unavailable");
             return yield* jsonResponse({ error: "Alert configuration unavailable" }, 503);
           }
@@ -160,7 +163,7 @@ export const makeWorker = (worker?: DeployConfig["worker"]) =>
             return yield* jsonResponse({ error: "Payload too large" }, 413);
           }
           const body = yield* readBody(request).pipe(Effect.result);
-          if (body._tag === "Failure") {
+          if (Result.isFailure(body)) {
             const oversized = body.failure === "too_large";
             return yield* jsonResponse(
               { error: oversized ? "Payload too large" : "Invalid request body" },
@@ -171,7 +174,7 @@ export const makeWorker = (worker?: DeployConfig["worker"]) =>
             try: () => decodeAlertRequest(JSON.parse(body.success)),
             catch: () => "Invalid alert" as const,
           }).pipe(Effect.result);
-          if (parsed._tag === "Failure") {
+          if (Result.isFailure(parsed)) {
             return yield* jsonResponse({ error: parsed.failure }, 400);
           }
           const alert = parsed.success;
@@ -188,7 +191,7 @@ export const makeWorker = (worker?: DeployConfig["worker"]) =>
               html: `<h1>${escapeHtml(title)}</h1><pre>${escapeHtml(details)}</pre><pre style="white-space:pre-wrap">${escapeHtml(alert.message)}</pre><h2>Metadata</h2><pre style="white-space:pre-wrap">${escapeHtml(metadata)}</pre>`,
             })
             .pipe(Effect.result);
-          if (result._tag === "Failure") {
+          if (Result.isFailure(result)) {
             yield* Effect.logError("Alert email provider failed");
             return yield* jsonResponse({ error: "Failed to send alert" }, 502);
           }
