@@ -32,10 +32,10 @@ export const loadDeployConfig = (): DeployConfig => {
   let configuration: string;
   try {
     configuration = readFileSync(new URL("./canary.deploy.json", import.meta.url), "utf8");
-  } catch (cause) {
+  } catch (error) {
     throw new Error(
       "Cannot read canary.deploy.json. Copy canary.deploy.example.json to canary.deploy.json and edit it for your deployment.",
-      { cause },
+      { cause: error },
     );
   }
   return decodeDeployConfig(JSON.parse(configuration));
