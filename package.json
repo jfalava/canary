@@ -20,25 +20,25 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
-    "@alchemy.run/cloudflare": "2.0.0-beta.85",
-    "@distilled.cloud/cloudflare": "1.0.0-rc.18",
-    "@effect/platform-bun": "4.1.2",
-    "@effect/platform-node": "4.1.2",
-    "@effect/platform-node-shared": "4.1.2",
-    "alchemy": "2.0.0-beta.85",
-    "effect": "4.1.2"
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@distilled.cloud/cloudflare": "1.0.0-rc.23",
+    "@effect/platform-bun": "4.2.0",
+    "@effect/platform-node": "4.2.0",
+    "@effect/platform-node-shared": "4.2.0",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.0"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.2.0",
-    "@cloudflare/workers-types": "5.20261109.1",
-    "@effect/tsgo": "0.74.1",
-    "@jfalava/ts-standard": "0.3.3",
-    "@oxlint/plugins": "1.95.0",
+    "@cloudflare/workers-types": "5.20261203.1",
+    "@effect/tsgo": "0.76.0",
+    "@jfalava/ts-standard": "0.3.11",
+    "@oxlint/plugins": "1.96.0",
     "@types/bun": "1.4.5",
-    "@types/node": "26.6.6",
-    "oxfmt": "0.80.0",
-    "oxlint": "1.95.0",
-    "tsrs": "7.1.0-beta.tsrs5"
+    "@types/node": "26.6.11",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "tsrs": "7.1.0-beta.tsrs9"
   },
   "packageManager": "bun@1.4.5"
 }
