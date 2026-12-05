@@ -32,6 +32,7 @@
     "catalog.ts",
     "cloudflare.ts",
     "deploy.config.ts",
+    "oxfmt.config.ts",
     "src/**/*.ts",
     "test/**/*.ts"
   ]
