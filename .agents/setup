@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Prepares an Amp orb: the Bun that package.json pins and the locked dependencies.
+# Amp can run it again on a restored snapshot, so every step skips work already done.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+step() { printf '[setup +%ss] %s\n' "$SECONDS" "$1"; }
+
+# ~/.local/bin comes before the base image's /usr/local/bin/bun on every orb PATH.
+bin="$HOME/.local/bin"
+export PATH="$bin:$PATH"
+
+version="$(jq -r '.packageManager | ltrimstr("bun@")' package.json)"
+if [[ "$("$bin/bun" --version 2>/dev/null)" != "$version" ]]; then
+  step "Installing Bun $version"
+  curl -fsSL --compressed https://bun.sh/install | BUN_INSTALL="$HOME/.local" bash -s "bun-v$version"
+  ln -sf bun "$bin/bunx"
+fi
+
+step "Installing dependencies with Bun $(bun --version)"
+bun install --frozen-lockfile
+
+step "Done"
